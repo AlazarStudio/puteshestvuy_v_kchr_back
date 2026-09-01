@@ -9,7 +9,8 @@
     "prisma": "prisma",
     "create-admin": "node scripts/createAdmin.js",
     "sync-view-counts": "node scripts/sync-view-counts.js",
-    "normalize-filters": "node scripts/normalize-place-filters.js"
+    "normalize-filters": "node scripts/normalize-place-filters.js",
+    "warm-variants": "node scripts/warm-image-variants.js"
   },
   "author": "",
   "license": "ISC",

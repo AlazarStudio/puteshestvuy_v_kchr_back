@@ -1,6 +1,8 @@
 node_modules
 # Keep environment variables out of version control
 .env
-uploads
+# Только корневой каталог с файлами (включая кэш вариантов uploads/_v),
+# иначе правило цепляет и код в app/uploads/
+/uploads/
 generated
 docs/

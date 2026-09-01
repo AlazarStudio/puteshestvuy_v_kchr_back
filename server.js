@@ -28,6 +28,7 @@ import homePublicRoutes from "./app/home/home.routes.js"
 import pagesPublicRoutes from "./app/pages/pages.routes.js"
 import suggestionsRoutes from "./app/suggestions/suggestions.routes.js"
 import galleryRoutes from "./app/gallery/gallery.routes.js"
+import uploadVariantsRoutes from "./app/uploads/variants.routes.js"
 
 dotenv.config()
 
@@ -68,7 +69,12 @@ async function main() {
   app.use(express.json({ limit: "10mb" }))
 
   const __dirname = path.resolve()
-  app.use("/uploads", express.static(path.join(__dirname, "/uploads/")))
+  // Уменьшенные версии картинок по требованию — строго ДО статики, иначе её перехватит express.static
+  app.use("/uploads/_v", uploadVariantsRoutes)
+  app.use(
+    "/uploads",
+    express.static(path.join(__dirname, "/uploads/"), { maxAge: "30d", immutable: true })
+  )
 
   app.use("/api/auth", authRoutes)
   app.use("/api/users", userRoutes)
