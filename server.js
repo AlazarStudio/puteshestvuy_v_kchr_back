@@ -69,6 +69,14 @@ async function main() {
   app.use(express.json({ limit: "10mb" }))
 
   const __dirname = path.resolve()
+
+  // Технический хост (API + файлы /uploads) не должен индексироваться поисковиками.
+  // Главное — закрыть /uploads от поиска по картинкам: боты проверяют robots.txt
+  // именно хоста самой картинки, а не хоста сайта.
+  app.get("/robots.txt", (req, res) => {
+    res.type("text/plain").send("User-agent: *\nDisallow: /\n")
+  })
+
   // Уменьшенные версии картинок по требованию — строго ДО статики, иначе её перехватит express.static
   app.use("/uploads/_v", uploadVariantsRoutes)
   app.use(
