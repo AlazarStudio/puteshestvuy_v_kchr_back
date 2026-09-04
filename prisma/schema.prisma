@@ -46,6 +46,8 @@ model User {
   isBanned            Boolean          @default(false) @map("is_banned")
   avatar              String?
   phone               String?          @map("phone")
+  resetPasswordTokenHash String?   @map("reset_password_token_hash")
+  resetPasswordExpiresAt DateTime? @map("reset_password_expires_at")
   userInformation     UserInformation?
   reviews             Review[]
   favoriteRouteIds    String[]         @default([]) @map("favorite_route_ids") @db.ObjectId
@@ -185,6 +187,17 @@ model PlaceFilterConfig {
   @@map("place_filter_config")
 }
 
+// Справочники гида: списки квалификаций и языков, редактируются в админке.
+// Значения хранятся на услуге строками в data.qualifications / data.languages
+model GuideDictionary {
+  id             String   @id @default("default") @map("_id")
+  qualifications String[]
+  languages      String[]
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("guide_dictionary")
+}
+
 // =============== НОВОСТИ ===============
 
 model News {
@@ -224,6 +237,7 @@ model Event {
   shortDescription String?   @map("short_description")
   blocks           Json? // [{ id, type, order, data }]
   image            String? // обложка с кропом
+  cardImage        String?   @map("card_image") // квадратное фото для карточки, откат на image
   images           String[] // фотогалерея
   price            String? // свободный текст: «бесплатно», «от 500 ₽»
   organizer        String?

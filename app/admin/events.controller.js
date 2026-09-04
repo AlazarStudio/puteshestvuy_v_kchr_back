@@ -84,7 +84,7 @@ export const getEventById = asyncHandler(async (req, res) => {
 export const createEvent = asyncHandler(async (req, res) => {
   const {
     title, category, startAt, endAt, location, latitude, longitude, placeId,
-    shortDescription, blocks, image, images, price, organizer, registrationUrl, isActive,
+    shortDescription, blocks, image, cardImage, images, price, organizer, registrationUrl, isActive,
   } = req.body
 
   if (!title) {
@@ -114,6 +114,7 @@ export const createEvent = asyncHandler(async (req, res) => {
       shortDescription: shortDescription || null,
       blocks: blocks || [],
       image: image || null,
+      cardImage: cardImage || null,
       images: images || [],
       price: price || null,
       organizer: organizer || null,
@@ -159,6 +160,7 @@ export const updateEvent = asyncHandler(async (req, res) => {
   if (req.body.shortDescription !== undefined) updateData.shortDescription = req.body.shortDescription
   if (req.body.blocks !== undefined) updateData.blocks = req.body.blocks
   if (req.body.image !== undefined) updateData.image = req.body.image
+  if (req.body.cardImage !== undefined) updateData.cardImage = req.body.cardImage || null
   if (req.body.images !== undefined) updateData.images = req.body.images
   if (req.body.price !== undefined) updateData.price = req.body.price || null
   if (req.body.organizer !== undefined) updateData.organizer = req.body.organizer || null

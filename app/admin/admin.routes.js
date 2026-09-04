@@ -72,6 +72,8 @@ import {
   removeFilterValue,
 } from "./place-filters.controller.js"
 
+import { getGuideDictionary, updateGuideDictionary } from "./guide-dictionary.controller.js"
+
 import {
   getRouteFilters,
   updateRouteFilters,
@@ -267,6 +269,10 @@ router.post("/place-filters/remove-group", removePlaceFilterGroup)
 router.patch("/place-filters/group-meta", updatePlaceFilterGroupMeta)
 router.post("/place-filters/replace-value", replaceFilterValue)
 router.post("/place-filters/remove-value", removeFilterValue)
+
+// Справочники гида (квалификации, языки)
+router.get("/guide-dictionary", getGuideDictionary)
+router.put("/guide-dictionary", updateGuideDictionary)
 
 // Region (страница «О регионе»)
 router.get("/region", getRegion)

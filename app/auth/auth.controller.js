@@ -1,11 +1,14 @@
 import { faker } from "@faker-js/faker"
 import { hash, verify } from "argon2"
+import { createHash, randomBytes } from "crypto"
 import asyncHandler from "express-async-handler"
 
 import { prisma } from "../prisma.js"
+import { isMailerConfigured, sendMailSafe } from "../utils/mailer.js"
 import { UserFields } from "../utils/user.utils.js"
 
 import { generateToken } from "./generate-token.js"
+import { allowForgotPassword } from "./reset-rate-limit.js"
 
 // @desc    Auth user
 // @route   POST /api/auth/login
@@ -99,4 +102,105 @@ export const registerUser = asyncHandler(async (req, res) => {
   console.log("[auth] New user registered:", user.id, user.login, user.email)
 
   res.status(201).json({ user, token })
+})
+
+const RESET_TTL_MS = 60 * 60 * 1000
+const sha256 = (s) => createHash("sha256").update(s).digest("hex")
+
+// Ссылка ведёт на фронт: первый origin из FRONTEND_URL, иначе основной домен
+function frontendBaseUrl() {
+  const first = (process.env.FRONTEND_URL || "").split(",")[0].trim()
+  return (first || "https://посетикчр.рф").replace(/\/$/, "")
+}
+
+// @desc    Запрос ссылки на сброс пароля
+// @route   POST /api/auth/forgot-password
+// @access  Public
+export const forgotPassword = asyncHandler(async (req, res) => {
+  const email = String(req.body.email || "")
+    .trim()
+    .toLowerCase()
+
+  if (!allowForgotPassword({ email, ip: req.ip })) {
+    res.status(429)
+    throw new Error("Слишком много запросов, попробуйте позже")
+  }
+
+  // Ответ одинаковый для любого email: наличие аккаунта не раскрывается
+  const user = await prisma.user.findFirst({
+    where: { email: { equals: email, mode: "insensitive" } }
+  })
+
+  if (user) {
+    if (!isMailerConfigured()) {
+      console.warn("[auth] forgot-password: SMTP не настроен, письмо не отправлено")
+    } else {
+      const token = randomBytes(32).toString("hex")
+
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          resetPasswordTokenHash: sha256(token),
+          resetPasswordExpiresAt: new Date(Date.now() + RESET_TTL_MS)
+        }
+      })
+
+      const link = `${frontendBaseUrl()}/reset-password?token=${token}`
+
+      await sendMailSafe({
+        to: user.email,
+        subject: "Восстановление пароля — посетикчр.рф",
+        text: [
+          "Здравствуйте!",
+          "",
+          "Вы запросили сброс пароля на сайте посетикчр.рф. Перейдите по ссылке, чтобы задать новый пароль:",
+          link,
+          "",
+          "Ссылка действует 1 час. Если вы не запрашивали сброс, просто проигнорируйте это письмо.",
+          "",
+          "С уважением,",
+          "Команда посетикчр.рф"
+        ].join("\n"),
+        html: `
+          <p>Здравствуйте!</p>
+          <p>Вы запросили сброс пароля на сайте посетикчр.рф. Перейдите по ссылке, чтобы задать новый пароль:</p>
+          <p><a href="${link}">${link}</a></p>
+          <p>Ссылка действует 1 час. Если вы не запрашивали сброс, просто проигнорируйте это письмо.</p>
+          <p>С уважением,<br/>Команда посетикчр.рф</p>
+        `
+      })
+    }
+  }
+
+  res.json({ ok: true })
+})
+
+// @desc    Смена пароля по токену из письма
+// @route   POST /api/auth/reset-password
+// @access  Public
+export const resetPassword = asyncHandler(async (req, res) => {
+  const { token, password } = req.body
+
+  const user = await prisma.user.findFirst({
+    where: {
+      resetPasswordTokenHash: sha256(String(token)),
+      resetPasswordExpiresAt: { gt: new Date() }
+    }
+  })
+
+  if (!user) {
+    res.status(400)
+    throw new Error("Ссылка недействительна или устарела")
+  }
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      password: await hash(password),
+      resetPasswordTokenHash: null,
+      resetPasswordExpiresAt: null
+    }
+  })
+
+  res.json({ ok: true })
 })
