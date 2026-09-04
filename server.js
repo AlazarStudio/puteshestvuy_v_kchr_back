@@ -29,6 +29,7 @@ import pagesPublicRoutes from "./app/pages/pages.routes.js"
 import suggestionsRoutes from "./app/suggestions/suggestions.routes.js"
 import galleryRoutes from "./app/gallery/gallery.routes.js"
 import uploadVariantsRoutes from "./app/uploads/variants.routes.js"
+import { isOriginAllowed } from "./app/utils/corsOrigin.js"
 
 dotenv.config()
 
@@ -37,16 +38,10 @@ const app = express()
 // Настройка CORS с поддержкой credentials
 const corsOptions = {
   origin: function (origin, callback) {
-    // В development разрешаем все origins, в production только из env
-    if (process.env.NODE_ENV === 'development' || !process.env.FRONTEND_URL) {
+    if (isOriginAllowed(origin)) {
       callback(null, true)
     } else {
-      const allowedOrigins = process.env.FRONTEND_URL.split(',').map(url => url.trim())
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true)
-      } else {
-        callback(new Error('Not allowed by CORS'))
-      }
+      callback(new Error('Not allowed by CORS'))
     }
   },
   credentials: true,
