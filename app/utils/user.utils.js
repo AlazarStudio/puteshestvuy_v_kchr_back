@@ -7,6 +7,8 @@ export const UserFields = {
   name: true,
   avatar: true,
   phone: true,
+  marketingConsent: true,
+  marketingConsentAt: true,
   role: true,
   isBanned: true,
   userInformation: true,

@@ -24,7 +24,7 @@ export const getUserProfile = asyncHandler(async (req, res) => {
 // @route   PUT /api/users/profile
 // @access  Private
 export const updateUserProfile = asyncHandler(async (req, res) => {
-  const { name, email, phone, password, userInformation, avatar, currentPassword, newPassword } = req.body
+  const { name, email, phone, password, userInformation, avatar, currentPassword, newPassword, marketingConsent } = req.body
 
   const updateData = {}
 
@@ -78,6 +78,11 @@ export const updateUserProfile = asyncHandler(async (req, res) => {
       throw new Error("Password must be at least 6 characters")
     }
     updateData.password = await hash(password)
+  }
+  if (typeof marketingConsent === "boolean") {
+    updateData.marketingConsent = marketingConsent
+    // При отзыве согласия дата обнуляется, при выдаче — фиксируется заново
+    updateData.marketingConsentAt = marketingConsent ? new Date() : null
   }
   if (typeof avatar !== "undefined") {
     updateData.avatar = avatar || null

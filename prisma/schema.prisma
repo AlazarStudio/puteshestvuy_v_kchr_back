@@ -46,6 +46,8 @@ model User {
   isBanned            Boolean          @default(false) @map("is_banned")
   avatar              String?
   phone               String?          @map("phone")
+  marketingConsent    Boolean          @default(false) @map("marketing_consent")
+  marketingConsentAt  DateTime?        @map("marketing_consent_at")
   resetPasswordTokenHash String?   @map("reset_password_token_hash")
   resetPasswordExpiresAt DateTime? @map("reset_password_expires_at")
   userInformation     UserInformation?

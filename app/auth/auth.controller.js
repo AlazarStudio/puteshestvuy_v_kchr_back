@@ -54,7 +54,7 @@ export const authUser = asyncHandler(async (req, res) => {
 // @route   POST /api/auth/register
 // @access  Public
 export const registerUser = asyncHandler(async (req, res) => {
-  const { login, email, password, name } = req.body
+  const { login, email, password, name, marketingConsent } = req.body
 
   if (!login || !email || !password) {
     res.status(400)
@@ -93,7 +93,10 @@ export const registerUser = asyncHandler(async (req, res) => {
       login,
       email,
       password: await hash(password),
-      name: name || faker.person.fullName()
+      name: name || faker.person.fullName(),
+      // Согласие на рассылку добровольное: отметка есть — фиксируем дату
+      marketingConsent: marketingConsent === true,
+      marketingConsentAt: marketingConsent === true ? new Date() : null
     },
     select: UserFields
   })
