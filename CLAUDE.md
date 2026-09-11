@@ -30,6 +30,9 @@ SMTP_HOST / SMTP_PORT / SMTP_SECURE / SMTP_USER / SMTP_PASS / SMTP_FROM / MAIL_F
 # Production SSL
 SERVER_KEY / SERVER_CERT / SERVER_CA
 FRONTEND_URL   # comma-separated allowed origins for CORS
+
+# Yandex Metrika (admin dashboard visits block; optional)
+YANDEX_METRIKA_COUNTER_ID / YANDEX_METRIKA_TOKEN   # counter id and OAuth token with metrika:read
 ```
 
 ## Architecture

@@ -10,7 +10,9 @@
     "create-admin": "node scripts/createAdmin.js",
     "sync-view-counts": "node scripts/sync-view-counts.js",
     "normalize-filters": "node scripts/normalize-place-filters.js",
-    "warm-variants": "node scripts/warm-image-variants.js"
+    "warm-variants": "node scripts/warm-image-variants.js",
+    "import-old-reviews": "node scripts/import-old-reviews.js",
+    "test": "node --test scripts/lib/"
   },
   "author": "",
   "license": "ISC",

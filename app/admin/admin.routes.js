@@ -60,6 +60,7 @@ import {
 } from "./media.controller.js"
 
 import { getDashboardStats } from "./stats.controller.js"
+import { getAnalytics } from "./analytics.controller.js"
 import { getBookingRequests, updateBookingRequestStatus, updateBookingRequestVisibility } from "./bookings.controller.js"
 
 import {
@@ -197,6 +198,7 @@ router.use(protect, admin)
 
 // Stats
 router.get("/stats", getDashboardStats)
+router.get("/stats/analytics", getAnalytics)
 
 // Routes (маршруты)
 router.route("/routes")
