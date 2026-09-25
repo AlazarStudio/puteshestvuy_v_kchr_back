@@ -9,6 +9,16 @@ import { UserFields } from "../utils/user.utils.js"
 
 import { generateToken } from "./generate-token.js"
 import { allowForgotPassword } from "./reset-rate-limit.js"
+import {
+  clearFailedLogins,
+  getLockMinutesLeft,
+  registerFailedLogin
+} from "./login-attempts.js"
+
+const MAX_LOGIN_LENGTH = 100
+
+const loginLockMessage = (minutes) =>
+  `Слишком много неудачных попыток входа. Попробуйте через ${minutes} мин. или восстановите пароль`
 
 // @desc    Auth user
 // @route   POST /api/auth/login
@@ -16,10 +26,28 @@ import { allowForgotPassword } from "./reset-rate-limit.js"
 export const authUser = asyncHandler(async (req, res) => {
   const { login, password } = req.body
 
-  if (!login || !password) {
+  // Логин — ключ счётчика в памяти: принимаем только строку разумной длины
+  if (
+    typeof login !== "string" ||
+    typeof password !== "string" ||
+    !login ||
+    !password ||
+    login.length > MAX_LOGIN_LENGTH
+  ) {
     res.status(400)
     throw new Error("Please provide login and password")
   }
+
+  // Пока логин заблокирован, пароль не сверяем даже верный
+  const lockMinutes = getLockMinutesLeft(login)
+  if (lockMinutes > 0) {
+    res.status(429)
+    throw new Error(loginLockMessage(lockMinutes))
+  }
+
+  // Попытку засчитываем до первого await, иначе пачка параллельных запросов
+  // успеет сверить больше 5 паролей. Успешный вход счёт сбросит
+  const minutes = registerFailedLogin(login)
 
   const user = await prisma.user.findUnique({
     where: {
@@ -27,27 +55,30 @@ export const authUser = asyncHandler(async (req, res) => {
     }
   })
 
-  if (!user) {
-    res.status(401)
-    throw new Error("Invalid login or password")
+  const isValidPassword = user ? await verify(user.password, password) : false
+
+  // Несуществующий логин считаем так же, как неверный пароль
+  if (!isValidPassword) {
+    res.status(minutes > 0 ? 429 : 401)
+    throw new Error(minutes > 0 ? loginLockMessage(minutes) : "Неверный логин или пароль")
   }
 
-  const isValidPassword = await verify(user.password, password)
+  clearFailedLogins(login)
 
-  if (isValidPassword) {
-    const token = generateToken(user.id)
-    const userWithFields = await prisma.user.findUnique({
-      where: { id: user.id },
-      select: UserFields
-    })
-    res.json({
-      user: userWithFields,
-      token
-    })
-  } else {
-    res.status(401)
-    throw new Error("Invalid login or password")
+  if (user.isBanned) {
+    res.status(403)
+    throw new Error("Аккаунт заблокирован")
   }
+
+  const token = generateToken(user.id)
+  const userWithFields = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: UserFields
+  })
+  res.json({
+    user: userWithFields,
+    token
+  })
 })
 
 // @desc    Register user
@@ -204,6 +235,9 @@ export const resetPassword = asyncHandler(async (req, res) => {
       resetPasswordExpiresAt: null
     }
   })
+
+  // Новый пароль снимает блокировку входа
+  clearFailedLogins(user.login)
 
   res.json({ ok: true })
 })

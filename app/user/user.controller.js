@@ -4,6 +4,7 @@ import fs from "fs"
 
 import { prisma } from "../prisma.js"
 import { UserFields } from "../utils/user.utils.js"
+import { EMAIL_CHANGE_DOMAIN_ERROR, isAllowedEmailDomain } from "../utils/emailDomain.js"
 import { uploadsDir, finalizeUploadedImage, removeUploadedFile } from "../utils/imageUpload.js"
 
 // @desc    Get user profile
@@ -30,6 +31,11 @@ export const updateUserProfile = asyncHandler(async (req, res) => {
 
   if (name) updateData.name = name
   if (email) {
+    // Проверяем только новую почту: старые адреса вне списка не мешают сохранять профиль
+    if (email !== req.user.email && !isAllowedEmailDomain(email)) {
+      res.status(400)
+      throw new Error(EMAIL_CHANGE_DOMAIN_ERROR)
+    }
     const existingUser = await prisma.user.findUnique({
       where: { email }
     })

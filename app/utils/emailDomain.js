@@ -3,8 +3,11 @@
 const ALLOWED_TLDS = new Set(["ru", "su", "рф", "xn--p1ai"])
 const ALLOWED_DOMAINS = new Set(["vk.com", "yandex.com"])
 
-export const EMAIL_DOMAIN_ERROR =
-  "Регистрация доступна для почты в зоне .ru, .рф, .su, а также vk.com и yandex.com"
+const ALLOWED_EMAILS_HINT = ".ru, .рф, .su, а также vk.com и yandex.com"
+
+export const EMAIL_DOMAIN_ERROR = `Регистрация доступна для почты в зоне ${ALLOWED_EMAILS_HINT}`
+
+export const EMAIL_CHANGE_DOMAIN_ERROR = `Подойдёт почта в зоне ${ALLOWED_EMAILS_HINT}`
 
 export function isAllowedEmailDomain(email) {
   if (typeof email !== "string") return false

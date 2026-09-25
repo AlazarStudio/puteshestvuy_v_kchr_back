@@ -41,6 +41,12 @@ export const protect = asyncHandler(async (req, res, next) => {
       throw new Error("Not authorized, user not found")
     }
 
+    // 401, а не 403: фронт на 401 сбрасывает токен и выходит из аккаунта
+    if (userFound.isBanned) {
+      res.status(401)
+      throw new Error("Аккаунт заблокирован")
+    }
+
     req.user = userFound
     next()
   } catch (error) {
