@@ -10,6 +10,8 @@ import fs from "fs"
 import https from "https"
 
 import { errorHandler, notFound } from "./app/middleware/error.middleware.js"
+import { maintenance } from "./app/middleware/maintenance.middleware.js"
+import { uploadsGuard } from "./app/middleware/uploads.middleware.js"
 import { prisma } from "./app/prisma.js"
 
 import authRoutes from "./app/auth/auth.routes.js"
@@ -72,12 +74,18 @@ async function main() {
     res.type("text/plain").send("User-agent: *\nDisallow: /\n")
   })
 
+  // Пока идут техработы, файлы отдаём только страницам сайта и запросам с токеном
+  app.use("/uploads", uploadsGuard)
+
   // Уменьшенные версии картинок по требованию — строго ДО статики, иначе её перехватит express.static
   app.use("/uploads/_v", uploadVariantsRoutes)
   app.use(
     "/uploads",
     express.static(path.join(__dirname, "/uploads/"), { maxAge: "30d", immutable: true })
   )
+
+  // Техработы: пока включён MAINTENANCE_MODE, API отвечает только авторизованным
+  app.use(maintenance)
 
   app.use("/api/auth", authRoutes)
   app.use("/api/users", userRoutes)
