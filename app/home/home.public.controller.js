@@ -60,6 +60,14 @@ function deepMerge(target, source) {
   return out
 }
 
+// @desc    Фоновое изображение главной — нужно плашке техработ, она рисуется до входа
+// @route   GET /api/home/background
+export const getHomeBackground = asyncHandler(async (req, res) => {
+  const home = await prisma.home.findUnique({ where: { id: 'default' } })
+  const content = home?.content && typeof home.content === 'object' ? home.content : {}
+  res.json({ backgroundImage: content.backgroundImage || DEFAULT_CONTENT.backgroundImage })
+})
+
 // @desc    Get home content (public)
 // @route   GET /api/home
 export const getHomePublic = asyncHandler(async (req, res) => {

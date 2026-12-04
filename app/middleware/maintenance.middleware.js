@@ -8,6 +8,8 @@ import jwt from "jsonwebtoken"
 // сбросил сессию и остался на плашке.
 
 const LOGIN_PATH = "/api/auth/login"
+// Фон плашки техработ: её видит гость, значит и картинку он должен получить без токена
+const PUBLIC_GET_PATHS = new Set(["/api/home/background"])
 
 function tokenFrom(req) {
   const header = req.headers.authorization
@@ -26,6 +28,7 @@ export function maintenance(req, res, next) {
   // Вход нужен, чтобы администратор мог авторизоваться и продолжить работу
   const path = req.path.replace(/\/+$/, "")
   if (req.method === "POST" && path === LOGIN_PATH) return next()
+  if (req.method === "GET" && PUBLIC_GET_PATHS.has(path)) return next()
 
   const token = tokenFrom(req)
   if (!token) {
