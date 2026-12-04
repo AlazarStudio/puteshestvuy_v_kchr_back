@@ -43,7 +43,8 @@ const DEFAULT_CONTENT = {
   placesTitle: 'КУДА ПОЕХАТЬ?',
   placesButtonLink: '/places',
   placesItems: [], // Массив выбранных мест для блока "Куда поехать?"
-  backgroundImage: '/mountainBG.png',
+  backgroundImage: '/mountainBG.png', // фон первого слайда главной
+  bottomBackgroundImage: null, // фон блока «Начните своё путешествие»; null — берётся backgroundImage
   sliderPlaces: [], // Массив выбранных мест для главного слайдера
   banners: [], // Массив баннеров: [{ id, image, link, isActive, isPermanent }]
 }
