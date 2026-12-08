@@ -250,6 +250,59 @@ model Event {
   @@map("events")
 }
 
+// =============== АКЦИИ И ПРЕДЛОЖЕНИЯ ПАРТНЁРОВ ===============
+
+model Promotion {
+  id               String    @id @default(auto()) @map("_id") @db.ObjectId
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  title            String
+  slug             String    @unique
+  shortDescription String?   @map("short_description")
+  image            String?
+  cardImage        String?   @map("card_image")
+  startAt          DateTime  @map("start_at")
+  endAt            DateTime? @map("end_at")
+  ageLimit         String?   @map("age_limit")
+  price            String?
+  location         String?
+  latitude         Float?
+  longitude        Float?
+  programTitle     String?   @map("program_title")
+  programItems     String[]  @map("program_items")
+  eventId          String?   @map("event_id") @db.ObjectId
+  images           String[]
+  galleryStub      String?   @map("gallery_stub")
+  isActive         Boolean   @default(false) @map("is_active")
+  offers           PromotionOffer[]
+
+  @@map("promotions")
+}
+
+model PromotionOffer {
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  promotionId     String    @map("promotion_id") @db.ObjectId
+  promotion       Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  sortOrder       Int       @default(0) @map("sort_order")
+  isMainPartner   Boolean   @default(false) @map("is_main_partner")
+  partnerType     String    @map("partner_type")
+  serviceId       String?   @map("service_id") @db.ObjectId
+  partnerName     String?   @map("partner_name")
+  partnerIcon     String?   @map("partner_icon")
+  partnerLocation String?   @map("partner_location")
+  partnerPhone    String?   @map("partner_phone")
+  partnerEmail    String?   @map("partner_email")
+  partnerSite     String?   @map("partner_site")
+  value           String?
+  offerText       String?   @map("offer_text")
+  schedule        String?
+  howToGet        String?   @map("how_to_get")
+
+  @@map("promotion_offers")
+}
+
 // =============== УСЛУГИ И СЕРВИСЫ ===============
 
 model Service {
