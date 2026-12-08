@@ -1,6 +1,6 @@
 import asyncHandler from "express-async-handler"
 import { prisma } from "../prisma.js"
-import { parsePageLimit } from "../utils/validators.js"
+import { isObjectId, parsePageLimit } from "../utils/validators.js"
 
 // Действующая акция: конец в будущем, а если конца нет — начало в будущем.
 // Условие повторяет трактовку из афиши (events.public.controller.js): общей функции в проекте нет
@@ -20,22 +20,30 @@ const pastWhere = (now) => ({
   ],
 })
 
-/** Контакты услуги лежат массивом {label, value, href} — телефон/почта/сайт ищем по схеме href */
+/** Контакты услуги лежат массивом {label, value, href}: схема href надёжнее подписи, но бывает пустой */
 function contactsFromService(service) {
   const raw = Array.isArray(service?.data?.contacts) ? service.data.contacts : []
+  const hrefOf = (c) => (typeof c?.href === "string" ? c.href.trim() : "")
+  const valueOf = (c) => String(c?.value || "").trim() || null
   const byScheme = (prefix) => {
-    const found = raw.find((c) => typeof c?.href === "string" && c.href.toLowerCase().startsWith(prefix))
-    return found ? String(found.value || "").trim() || null : null
+    const found = raw.find((c) => hrefOf(c).toLowerCase().startsWith(prefix))
+    return found ? valueOf(found) : null
   }
-  const site = raw.find((c) => {
-    if (typeof c?.href !== "string") return false
-    const href = c.href.toLowerCase()
+  // У части услуг href пустой, и тип виден только по подписи
+  const byLabel = (re) => {
+    const found = raw.find((c) => !hrefOf(c) && re.test(String(c?.label || "")))
+    return found ? valueOf(found) : null
+  }
+  const httpContacts = raw.filter((c) => {
+    const href = hrefOf(c).toLowerCase()
     return href.startsWith("http://") || href.startsWith("https://")
   })
+  // Подпись «Сайт» важнее порядка: иначе сайтом становится VK или Telegram
+  const siteContact = httpContacts.find((c) => /сайт/i.test(String(c?.label || ""))) || httpContacts[0]
   return {
-    phone: byScheme("tel:"),
-    email: byScheme("mailto:"),
-    site: site ? site.href : null,
+    phone: byScheme("tel:") || byLabel(/телефон/i),
+    email: byScheme("mailto:") || byLabel(/почт|mail/i),
+    site: siteContact ? hrefOf(siteContact) : byLabel(/сайт/i),
   }
 }
 
@@ -60,7 +68,7 @@ export const getPromotionsPublic = asyncHandler(async (req, res) => {
   const limit = parsePageLimit(req.query.limit, 12)
   const skip = (page - 1) * limit
   // Всё, кроме явного past, считается действующим: мусор в параметре не отдаёт пустоту
-  const isPast = (req.query.when || "").trim() === "past"
+  const isPast = String(req.query.when ?? "").trim() === "past"
 
   const now = new Date()
   const where = isPast ? pastWhere(now) : upcomingWhere(now)
@@ -89,9 +97,8 @@ export const getPromotionsPublic = asyncHandler(async (req, res) => {
 // @route   GET /api/promotions/:idOrSlug
 export const getPromotionByIdOrSlugPublic = asyncHandler(async (req, res) => {
   const idOrSlug = req.params.idOrSlug
-  const isObjectId = /^[a-f0-9]{24}$/i.test(idOrSlug)
 
-  const promotion = isObjectId
+  const promotion = isObjectId(idOrSlug)
     ? await prisma.promotion.findFirst({ where: { id: idOrSlug, isActive: true } })
     : await prisma.promotion.findFirst({ where: { slug: idOrSlug, isActive: true } })
 
@@ -107,7 +114,8 @@ export const getPromotionByIdOrSlugPublic = asyncHandler(async (req, res) => {
   })
 
   // Партнёры из каталога выбираются одним запросом на всю акцию
-  const serviceIds = [...new Set(offers.map((o) => o.serviceId).filter(Boolean))]
+  // Не-24-hex id в базе уронил бы выборку услуг Malformed ObjectID, поэтому фильтруем заранее
+  const serviceIds = [...new Set(offers.map((o) => o.serviceId).filter(isObjectId))]
   const services = serviceIds.length
     ? await prisma.service.findMany({
         where: { id: { in: serviceIds }, isActive: true },
@@ -118,21 +126,24 @@ export const getPromotionByIdOrSlugPublic = asyncHandler(async (req, res) => {
 
   // Карточка события афиши: снятое с публикации событие не показываем, акция живёт дальше
   let event = null
-  if (promotion.eventId) {
+  if (isObjectId(promotion.eventId)) {
     event = await prisma.event.findFirst({
       where: { id: promotion.eventId, isActive: true },
       select: {
         id: true, title: true, slug: true, startAt: true, endAt: true,
-        location: true, image: true, cardImage: true, category: true,
+        location: true, image: true, images: true, cardImage: true, category: true,
       },
     })
   }
+
+  // Обложки у события может не быть, а картинка лежит в галерее: нормализуем как в афише
+  const eventCard = event ? { ...event, image: event.image || event.images?.[0] || null } : null
 
   res.json({
     ...promotion,
     image: promotion.image || promotion.images?.[0] || null,
     cardImage: promotion.cardImage || promotion.image || null,
-    event,
+    event: eventCard,
     offers: offers.map((offer) => {
       const service = offer.serviceId ? servicesById.get(offer.serviceId) : null
       const partner = service
