@@ -162,9 +162,11 @@ export const getPromotionById = asyncHandler(async (req, res) => {
     throw new Error("Акция не найдена")
   }
 
+  // Авторский порядок: в админке офферы идут ровно так, как их расставили в форме.
+  // Генерального партнёра наверх поднимает только публичный контроллер — по спеке сайта
   const offers = await prisma.promotionOffer.findMany({
     where: { promotionId: promotion.id },
-    orderBy: [{ isMainPartner: "desc" }, { sortOrder: "asc" }],
+    orderBy: { sortOrder: "asc" },
   })
 
   res.json({ ...promotion, offers })
