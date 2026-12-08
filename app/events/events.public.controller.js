@@ -1,6 +1,6 @@
 import asyncHandler from "express-async-handler"
 import { prisma } from "../prisma.js"
-import { parsePageLimit } from "../utils/validators.js"
+import { isObjectId, parsePageLimit } from "../utils/validators.js"
 
 // Событие считается прошедшим по endAt, а если конца нет — по startAt.
 // Prisma не умеет сравнивать «одно поле или другое», поэтому условие
@@ -31,7 +31,7 @@ export const getEventsPublic = asyncHandler(async (req, res) => {
   const page = Math.max(1, parseInt(req.query.page) || 1)
   const limit = parsePageLimit(req.query.limit, 12)
   const skip = (page - 1) * limit
-  const category = (req.query.category || '').trim()
+  const category = String(req.query.category ?? '').trim()
   // Всё, кроме явного past, считается upcoming: так значение по умолчанию
   // сохраняется для существующих вызовов, а мусор в параметре не отдаёт пустоту
   const isPast = String(req.query.when ?? '').trim() === 'past'
@@ -69,9 +69,9 @@ export const getEventsPublic = asyncHandler(async (req, res) => {
 // @route   GET /api/events/:idOrSlug
 export const getEventByIdOrSlugPublic = asyncHandler(async (req, res) => {
   const idOrSlug = req.params.idOrSlug
-  const isObjectId = /^[a-f\d]{24}$/i.test(idOrSlug)
+  const idIsObjectId = isObjectId(idOrSlug)
 
-  const event = isObjectId
+  const event = idIsObjectId
     ? await prisma.event.findFirst({ where: { id: idOrSlug, isActive: true } })
     : await prisma.event.findFirst({ where: { slug: idOrSlug, isActive: true } })
 
@@ -82,7 +82,7 @@ export const getEventByIdOrSlugPublic = asyncHandler(async (req, res) => {
 
   // Связь с местом каталога разрешается отдельным запросом: в схеме её нет
   let place = null
-  if (event.placeId) {
+  if (isObjectId(event.placeId)) {
     place = await prisma.place.findFirst({
       where: { id: event.placeId, isActive: true },
       select: { id: true, title: true, slug: true, location: true, image: true },
