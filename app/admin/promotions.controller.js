@@ -1,5 +1,6 @@
 import asyncHandler from "express-async-handler"
 import { prisma } from "../prisma.js"
+import { firstQueryValue, isObjectId, parsePageLimit } from "../utils/validators.js"
 
 const generateSlug = (title) => {
   return title
@@ -30,13 +31,13 @@ const toNullableNumber = (value) => {
   return Number.isFinite(n) ? n : null
 }
 
-/** Оффер из тела запроса → data для Prisma */
+/** Оффер из тела запроса → data для Prisma; serviceId идёт в базу только валидным ObjectId */
 const offerData = (offer, index, promotionId) => ({
   promotionId,
   sortOrder: index,
   isMainPartner: !!offer.isMainPartner,
   partnerType: toNullableString(offer.partnerType) || "Еда",
-  serviceId: toNullableString(offer.serviceId),
+  serviceId: isObjectId(offer.serviceId) ? String(offer.serviceId) : null,
   partnerName: toNullableString(offer.partnerName),
   partnerIcon: toNullableString(offer.partnerIcon),
   partnerLocation: toNullableString(offer.partnerLocation),
@@ -60,6 +61,44 @@ const normalizeMainPartner = (offers) => {
   })
 }
 
+/**
+ * Офферы из тела запроса: форма и содержимое проверяются до записи,
+ * чтобы сбой на одном оффере не оставил акцию без предложений.
+ * null — поле не передано и офферы трогать не нужно
+ */
+const prepareOffers = (offers, res) => {
+  if (offers === undefined) return null
+  if (!Array.isArray(offers)) {
+    res.status(400)
+    throw new Error("Офферы должны быть массивом")
+  }
+  // Не-объекты (null, строки, числа) отбрасываем: Prisma на них падает
+  const objects = offers.filter((offer) => offer && typeof offer === "object" && !Array.isArray(offer))
+  // Массив без единого объекта — это мусор в теле, а не осознанная очистка списка
+  // через offers: []; такой запрос отклоняем, чтобы опечатка клиента не стёрла офферы
+  if (offers.length > 0 && !objects.length) {
+    res.status(400)
+    throw new Error("Офферы должны быть массивом объектов")
+  }
+  return normalizeMainPartner(objects)
+}
+
+/** Запись офферов пачкой в переданной транзакции */
+const createOffers = async (tx, offers, promotionId) => {
+  if (!offers.length) return
+  await tx.promotionOffer.createMany({
+    data: offers.map((offer, index) => offerData(offer, index, promotionId)),
+  })
+}
+
+/** Строки программы: обрезаем пробелы и выбрасываем пустые */
+const normalizeProgramItems = (programItems) =>
+  Array.isArray(programItems) ? programItems.map(String).map((item) => item.trim()).filter(Boolean) : []
+
+/** Картинки: только непустые строки, иначе images с null роняет Prisma */
+const normalizeImages = (images) =>
+  Array.isArray(images) ? images.filter((image) => typeof image === "string" && image.trim()) : []
+
 const stringFields = ["ageLimit", "price", "location", "programTitle", "galleryStub"]
 
 // @desc    Get promotions with pagination
@@ -67,9 +106,10 @@ const stringFields = ["ageLimit", "price", "location", "programTitle", "galleryS
 // @access  Admin
 export const getPromotions = asyncHandler(async (req, res) => {
   const page = Math.max(1, parseInt(req.query.page) || 1)
-  const limit = parseInt(req.query.limit) || 10
+  const limit = parsePageLimit(req.query.limit, 10)
   const skip = (page - 1) * limit
-  const search = req.query.search || ""
+  // Повторённый ?search=a&search=b express отдаёт массивом — берём первое значение
+  const search = String(firstQueryValue(req.query.search) ?? "").trim()
 
   const where = search
     ? {
@@ -109,6 +149,12 @@ export const getPromotions = asyncHandler(async (req, res) => {
 // @route   GET /api/admin/promotions/:id
 // @access  Admin
 export const getPromotionById = asyncHandler(async (req, res) => {
+  // Мусорный id до запроса: Prisma на невалидном ObjectId отвечает 500
+  if (!isObjectId(req.params.id)) {
+    res.status(404)
+    throw new Error("Акция не найдена")
+  }
+
   const promotion = await prisma.promotion.findUnique({ where: { id: req.params.id } })
 
   if (!promotion) {
@@ -134,7 +180,8 @@ export const createPromotion = asyncHandler(async (req, res) => {
     images, galleryStub, isActive, offers,
   } = req.body
 
-  if (!title) {
+  const cleanTitle = String(title ?? "").trim()
+  if (!cleanTitle) {
     res.status(400)
     throw new Error("Название обязательно")
   }
@@ -147,33 +194,37 @@ export const createPromotion = asyncHandler(async (req, res) => {
     throw new Error("Окончание акции не может быть раньше начала")
   }
 
-  const promotion = await prisma.promotion.create({
-    data: {
-      title,
-      slug: generateSlug(title) + "-" + Date.now(),
-      shortDescription: toNullableString(shortDescription),
-      image: toNullableString(image),
-      cardImage: toNullableString(cardImage),
-      startAt: new Date(startAt),
-      endAt: endAt ? new Date(endAt) : null,
-      ageLimit: toNullableString(ageLimit),
-      price: toNullableString(price),
-      location: toNullableString(location),
-      latitude: toNullableNumber(latitude),
-      longitude: toNullableNumber(longitude),
-      programTitle: toNullableString(programTitle),
-      programItems: Array.isArray(programItems) ? programItems.filter(Boolean) : [],
-      eventId: toNullableString(eventId),
-      images: Array.isArray(images) ? images : [],
-      galleryStub: toNullableString(galleryStub),
-      isActive: Boolean(isActive),
-    },
-  })
+  // Офферы проверяются до записи, а создаются вместе с акцией в одной транзакции:
+  // иначе сбой на офферах оставит акцию без предложений
+  const offerRows = prepareOffers(offers, res)
 
-  const normalized = normalizeMainPartner(Array.isArray(offers) ? offers : [])
-  for (let i = 0; i < normalized.length; i += 1) {
-    await prisma.promotionOffer.create({ data: offerData(normalized[i], i, promotion.id) })
-  }
+  const promotion = await prisma.$transaction(async (tx) => {
+    const created = await tx.promotion.create({
+      data: {
+        title: cleanTitle,
+        slug: generateSlug(cleanTitle) + "-" + Date.now(),
+        shortDescription: toNullableString(shortDescription),
+        image: toNullableString(image),
+        cardImage: toNullableString(cardImage),
+        startAt: new Date(startAt),
+        endAt: endAt ? new Date(endAt) : null,
+        ageLimit: toNullableString(ageLimit),
+        price: toNullableString(price),
+        location: toNullableString(location),
+        latitude: toNullableNumber(latitude),
+        longitude: toNullableNumber(longitude),
+        programTitle: toNullableString(programTitle),
+        programItems: normalizeProgramItems(programItems),
+        eventId: isObjectId(eventId) ? String(eventId) : null,
+        images: normalizeImages(images),
+        galleryStub: toNullableString(galleryStub),
+        isActive: Boolean(isActive),
+      },
+    })
+
+    await createOffers(tx, offerRows || [], created.id)
+    return created
+  })
 
   res.status(201).json(promotion)
 })
@@ -182,6 +233,12 @@ export const createPromotion = asyncHandler(async (req, res) => {
 // @route   PUT /api/admin/promotions/:id
 // @access  Admin
 export const updatePromotion = asyncHandler(async (req, res) => {
+  // Мусорный id до запроса: Prisma на невалидном ObjectId отвечает 500
+  if (!isObjectId(req.params.id)) {
+    res.status(404)
+    throw new Error("Акция не найдена")
+  }
+
   const existing = await prisma.promotion.findUnique({ where: { id: req.params.id } })
 
   if (!existing) {
@@ -198,7 +255,14 @@ export const updatePromotion = asyncHandler(async (req, res) => {
   }
 
   const updateData = {}
-  if (req.body.title !== undefined) updateData.title = req.body.title
+  if (req.body.title !== undefined) {
+    const nextTitle = String(req.body.title ?? "").trim()
+    if (!nextTitle) {
+      res.status(400)
+      throw new Error("Название обязательно")
+    }
+    updateData.title = nextTitle
+  }
   if (req.body.shortDescription !== undefined) updateData.shortDescription = req.body.shortDescription || null
   if (req.body.image !== undefined) updateData.image = req.body.image || null
   if (req.body.cardImage !== undefined) updateData.cardImage = req.body.cardImage || null
@@ -209,24 +273,26 @@ export const updatePromotion = asyncHandler(async (req, res) => {
   }
   if (req.body.latitude !== undefined) updateData.latitude = toNullableNumber(req.body.latitude)
   if (req.body.longitude !== undefined) updateData.longitude = toNullableNumber(req.body.longitude)
-  if (req.body.programItems !== undefined) {
-    updateData.programItems = Array.isArray(req.body.programItems) ? req.body.programItems.filter(Boolean) : []
-  }
-  if (req.body.eventId !== undefined) updateData.eventId = req.body.eventId || null
-  if (req.body.images !== undefined) updateData.images = Array.isArray(req.body.images) ? req.body.images : []
+  if (req.body.programItems !== undefined) updateData.programItems = normalizeProgramItems(req.body.programItems)
+  if (req.body.eventId !== undefined) updateData.eventId = isObjectId(req.body.eventId) ? String(req.body.eventId) : null
+  if (req.body.images !== undefined) updateData.images = normalizeImages(req.body.images)
   if (req.body.isActive !== undefined) updateData.isActive = Boolean(req.body.isActive)
 
-  const promotion = await prisma.promotion.update({ where: { id: req.params.id }, data: updateData })
+  // Офферы проверяются до записи: замена идёт одной транзакцией, падение откатывает всё
+  const offerRows = prepareOffers(req.body.offers, res)
 
-  // Офферы заменяются целиком: внешних ссылок на них нет, а сверка по id ради
-  // сохранения идентификаторов усложняет код без выгоды
-  if (req.body.offers !== undefined) {
-    await prisma.promotionOffer.deleteMany({ where: { promotionId: promotion.id } })
-    const normalized = normalizeMainPartner(Array.isArray(req.body.offers) ? req.body.offers : [])
-    for (let i = 0; i < normalized.length; i += 1) {
-      await prisma.promotionOffer.create({ data: offerData(normalized[i], i, promotion.id) })
+  const promotion = await prisma.$transaction(async (tx) => {
+    const updated = await tx.promotion.update({ where: { id: req.params.id }, data: updateData })
+
+    // Офферы заменяются целиком: внешних ссылок на них нет, а сверка по id ради
+    // сохранения идентификаторов усложняет код без выгоды
+    if (offerRows) {
+      await tx.promotionOffer.deleteMany({ where: { promotionId: updated.id } })
+      await createOffers(tx, offerRows, updated.id)
     }
-  }
+
+    return updated
+  })
 
   res.json(promotion)
 })
@@ -235,6 +301,12 @@ export const updatePromotion = asyncHandler(async (req, res) => {
 // @route   DELETE /api/admin/promotions/:id
 // @access  Admin
 export const deletePromotion = asyncHandler(async (req, res) => {
+  // Мусорный id до запроса: Prisma на невалидном ObjectId отвечает 500
+  if (!isObjectId(req.params.id)) {
+    res.status(404)
+    throw new Error("Акция не найдена")
+  }
+
   const existing = await prisma.promotion.findUnique({ where: { id: req.params.id } })
 
   if (!existing) {
