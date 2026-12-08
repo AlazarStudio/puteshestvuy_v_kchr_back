@@ -37,6 +37,14 @@ import {
 } from "./events.controller.js"
 
 import {
+  getPromotions,
+  getPromotionById,
+  createPromotion,
+  updatePromotion,
+  deletePromotion,
+} from "./promotions.controller.js"
+
+import {
   getServices,
   getServiceById,
   createService,
@@ -236,6 +244,13 @@ router.get("/events/:id", getEventById)
 router.post("/events", createEvent)
 router.put("/events/:id", updateEvent)
 router.delete("/events/:id", deleteEvent)
+
+// Promotions (акции и предложения партнёров)
+router.get("/promotions", getPromotions)
+router.get("/promotions/:id", getPromotionById)
+router.post("/promotions", createPromotion)
+router.put("/promotions/:id", updatePromotion)
+router.delete("/promotions/:id", deletePromotion)
 
 // Services (услуги)
 router.route("/services")
