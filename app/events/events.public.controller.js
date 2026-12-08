@@ -34,7 +34,7 @@ export const getEventsPublic = asyncHandler(async (req, res) => {
   const category = (req.query.category || '').trim()
   // Всё, кроме явного past, считается upcoming: так значение по умолчанию
   // сохраняется для существующих вызовов, а мусор в параметре не отдаёт пустоту
-  const isPast = (req.query.when || '').trim() === 'past'
+  const isPast = String(req.query.when ?? '').trim() === 'past'
 
   const now = new Date()
   const where = isPast ? pastWhere(now) : upcomingWhere(now)
