@@ -1,6 +1,6 @@
 import asyncHandler from "express-async-handler"
 import { prisma } from "../prisma.js"
-import { isObjectId, parsePageLimit } from "../utils/validators.js"
+import { firstQueryValue, isObjectId, parsePageLimit } from "../utils/validators.js"
 
 // Событие считается прошедшим по endAt, а если конца нет — по startAt.
 // Prisma не умеет сравнивать «одно поле или другое», поэтому условие
@@ -20,7 +20,8 @@ const upcomingWhere = (now) => ({
 const pastWhere = (now) => ({
   isActive: true,
   OR: [
-    { endAt: { lt: now } },
+    // null сравнивается по порядку типов BSON и попадает под lt, поэтому его исключаем явно
+    { AND: [{ endAt: { not: null } }, { endAt: { lt: now } }] },
     { AND: [{ endAt: null }, { startAt: { lt: now } }] },
   ],
 })
@@ -31,10 +32,10 @@ export const getEventsPublic = asyncHandler(async (req, res) => {
   const page = Math.max(1, parseInt(req.query.page) || 1)
   const limit = parsePageLimit(req.query.limit, 12)
   const skip = (page - 1) * limit
-  const category = String(req.query.category ?? '').trim()
+  const category = String(firstQueryValue(req.query.category) ?? '').trim()
   // Всё, кроме явного past, считается upcoming: так значение по умолчанию
   // сохраняется для существующих вызовов, а мусор в параметре не отдаёт пустоту
-  const isPast = String(req.query.when ?? '').trim() === 'past'
+  const isPast = String(firstQueryValue(req.query.when) ?? '').trim() === 'past'
 
   const now = new Date()
   const where = isPast ? pastWhere(now) : upcomingWhere(now)

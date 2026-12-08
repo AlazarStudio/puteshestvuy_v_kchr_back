@@ -27,6 +27,12 @@ export const warnIfListOutgrewLimit = (label, total, limit) => {
   }
 }
 
+/**
+ * Значение query-параметра: при повторе (?when=a&when=a) express отдаёт массив.
+ * Берём первое значение, чтобы фильтр не получал склеенную строку "a,a"
+ */
+export const firstQueryValue = (value) => (Array.isArray(value) ? value[0] : value)
+
 /** Источник иконки объекта на карте: значок из библиотеки либо загруженный файл, всё прочее — пусто */
 export const normalizeMapIconType = (value) =>
   value === "library" || value === "upload" ? value : null

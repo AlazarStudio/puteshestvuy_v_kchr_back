@@ -1,6 +1,6 @@
 import asyncHandler from "express-async-handler"
 import { prisma } from "../prisma.js"
-import { isObjectId, parsePageLimit } from "../utils/validators.js"
+import { firstQueryValue, isObjectId, parsePageLimit } from "../utils/validators.js"
 
 // Действующая акция: конец в будущем, а если конца нет — начало в будущем.
 // Условие повторяет трактовку из афиши (events.public.controller.js): общей функции в проекте нет
@@ -15,7 +15,8 @@ const upcomingWhere = (now) => ({
 const pastWhere = (now) => ({
   isActive: true,
   OR: [
-    { endAt: { lt: now } },
+    // null сравнивается по порядку типов BSON и попадает под lt, поэтому его исключаем явно
+    { AND: [{ endAt: { not: null } }, { endAt: { lt: now } }] },
     { AND: [{ endAt: null }, { startAt: { lt: now } }] },
   ],
 })
@@ -68,7 +69,7 @@ export const getPromotionsPublic = asyncHandler(async (req, res) => {
   const limit = parsePageLimit(req.query.limit, 12)
   const skip = (page - 1) * limit
   // Всё, кроме явного past, считается действующим: мусор в параметре не отдаёт пустоту
-  const isPast = String(req.query.when ?? "").trim() === "past"
+  const isPast = String(firstQueryValue(req.query.when) ?? "").trim() === "past"
 
   const now = new Date()
   const where = isPast ? pastWhere(now) : upcomingWhere(now)
