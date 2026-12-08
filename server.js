@@ -23,6 +23,7 @@ import servicesPublicRoutes from "./app/services/services.routes.js"
 import bookingsPublicRoutes from "./app/bookings/bookings.routes.js"
 import newsPublicRoutes from "./app/news/news.routes.js"
 import eventsPublicRoutes from "./app/events/events.routes.js"
+import promotionsPublicRoutes from "./app/promotions/promotions.routes.js"
 import mapPublicRoutes from "./app/map/map.routes.js"
 import regionPublicRoutes from "./app/region/region.routes.js"
 import footerPublicRoutes from "./app/footer/footer.routes.js"
@@ -96,6 +97,7 @@ async function main() {
   app.use("/api/bookings", bookingsPublicRoutes)
   app.use("/api/news", newsPublicRoutes)
   app.use("/api/events", eventsPublicRoutes)
+  app.use("/api/promotions", promotionsPublicRoutes)
   app.use("/api/map-objects", mapPublicRoutes)
   app.use("/api/region", regionPublicRoutes)
   app.use("/api/footer", footerPublicRoutes)
