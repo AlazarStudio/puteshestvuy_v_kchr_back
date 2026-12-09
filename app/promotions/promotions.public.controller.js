@@ -152,7 +152,9 @@ export const getPromotionByIdOrSlugPublic = asyncHandler(async (req, res) => {
       const partner = service
         ? {
             name: service.title,
-            icon: service.data?.avatar || offer.partnerIcon || null,
+            // Своё изображение из акции важнее аватара услуги: его можно заменить
+            // под конкретную акцию, не трогая карточку услуги
+            icon: offer.partnerIcon || service.data?.avatar || null,
             location: service.address || offer.partnerLocation || null,
             ...contactsFromService(service),
             serviceSlug: service.slug,

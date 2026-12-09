@@ -38,6 +38,28 @@ const toNullableDate = (value) => {
   return Number.isNaN(d.getTime()) ? null : d
 }
 
+/** Цвет из формы: только #rrggbb, иначе null (стили не должны ломаться произвольной строкой) */
+const toNullableColor = (value) => {
+  const color = String(value ?? "").trim()
+  return /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : null
+}
+
+const HERO_STYLES = ["split", "wide"]
+const HERO_BUTTON_VARIANTS = ["primary", "link"]
+
+/** Кнопки широкого баннера: максимум три, пустые строки отбрасываются */
+const normalizeHeroButtons = (buttons) => {
+  if (!Array.isArray(buttons)) return []
+  return buttons
+    .map((button) => ({
+      text: toNullableString(button?.text),
+      href: toNullableString(button?.href),
+      variant: HERO_BUTTON_VARIANTS.includes(button?.variant) ? button.variant : "primary",
+    }))
+    .filter((button) => button.text && button.href)
+    .slice(0, 3)
+}
+
 /** Оффер из тела запроса → data для Prisma; serviceId идёт в базу только валидным ObjectId */
 const offerData = (offer, index, promotionId) => ({
   promotionId,
@@ -53,6 +75,9 @@ const offerData = (offer, index, promotionId) => ({
   partnerSite: toNullableString(offer.partnerSite),
   value: toNullableString(offer.value),
   offerText: toNullableString(offer.offerText),
+  badge: toNullableString(offer.badge),
+  cardColor: toNullableColor(offer.cardColor),
+  badgeColor: toNullableColor(offer.badgeColor),
   scheduleStart: toNullableDate(offer.scheduleStart),
   scheduleEnd: toNullableDate(offer.scheduleEnd),
   scheduleLocation: toNullableString(offer.scheduleLocation),
@@ -109,7 +134,7 @@ const normalizeProgramItems = (programItems) =>
 const normalizeImages = (images) =>
   Array.isArray(images) ? images.filter((image) => typeof image === "string" && image.trim()) : []
 
-const stringFields = ["ageLimit", "price", "location", "programTitle", "galleryStub"]
+const stringFields = ["ageLimit", "price", "location", "programTitle", "galleryStub", "photoBankUrl", "photoBankLabel"]
 
 // @desc    Get promotions with pagination
 // @route   GET /api/admin/promotions
@@ -189,7 +214,8 @@ export const createPromotion = asyncHandler(async (req, res) => {
   const {
     title, startAt, endAt, shortDescription, image, cardImage, ageLimit, price,
     location, latitude, longitude, programTitle, programItems, eventId,
-    images, galleryStub, isActive, offers,
+    images, galleryStub, photoBankUrl, photoBankLabel, heroStyle, heroButtons,
+    isActive, offers,
   } = req.body
 
   const cleanTitle = String(title ?? "").trim()
@@ -230,6 +256,10 @@ export const createPromotion = asyncHandler(async (req, res) => {
         eventId: isObjectId(eventId) ? String(eventId) : null,
         images: normalizeImages(images),
         galleryStub: toNullableString(galleryStub),
+        photoBankUrl: toNullableString(req.body.photoBankUrl),
+        photoBankLabel: toNullableString(req.body.photoBankLabel),
+        heroStyle: HERO_STYLES.includes(req.body.heroStyle) ? req.body.heroStyle : "split",
+        heroButtons: normalizeHeroButtons(req.body.heroButtons),
         isActive: Boolean(isActive),
       },
     })
@@ -288,6 +318,10 @@ export const updatePromotion = asyncHandler(async (req, res) => {
   if (req.body.programItems !== undefined) updateData.programItems = normalizeProgramItems(req.body.programItems)
   if (req.body.eventId !== undefined) updateData.eventId = isObjectId(req.body.eventId) ? String(req.body.eventId) : null
   if (req.body.images !== undefined) updateData.images = normalizeImages(req.body.images)
+  if (req.body.heroStyle !== undefined) {
+    updateData.heroStyle = HERO_STYLES.includes(req.body.heroStyle) ? req.body.heroStyle : "split"
+  }
+  if (req.body.heroButtons !== undefined) updateData.heroButtons = normalizeHeroButtons(req.body.heroButtons)
   if (req.body.isActive !== undefined) updateData.isActive = Boolean(req.body.isActive)
 
   // Офферы проверяются до записи: замена идёт одной транзакцией, падение откатывает всё
