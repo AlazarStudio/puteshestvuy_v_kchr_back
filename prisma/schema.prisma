@@ -297,10 +297,26 @@ model PromotionOffer {
   partnerSite     String?   @map("partner_site")
   value           String?
   offerText       String?   @map("offer_text")
+  // Устаревшая свободная строка «19–20 декабря · 09:00–16:00»: только чтение для
+  // акций, сохранённых до появления полей ниже. Новые значения пишутся в них.
   schedule        String?
+  scheduleStart   DateTime? @map("schedule_start")
+  scheduleEnd     DateTime? @map("schedule_end")
+  scheduleLocation String?  @map("schedule_location")
   howToGet        String?   @map("how_to_get")
 
   @@map("promotion_offers")
+}
+
+// Справочник типов партнёров акций: чипы на публичной странице и select в админке
+model PartnerType {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  name      String   @unique
+  sortOrder Int      @default(0) @map("sort_order")
+
+  @@map("partner_types")
 }
 
 // =============== УСЛУГИ И СЕРВИСЫ ===============

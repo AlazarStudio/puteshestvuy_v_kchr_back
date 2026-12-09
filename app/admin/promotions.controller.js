@@ -31,6 +31,13 @@ const toNullableNumber = (value) => {
   return Number.isFinite(n) ? n : null
 }
 
+/** Дата из тела запроса: нерабочая строка не должна ронять Prisma ошибкой валидации */
+const toNullableDate = (value) => {
+  if (value === undefined || value === null || value === "") return null
+  const d = new Date(value)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
 /** Оффер из тела запроса → data для Prisma; serviceId идёт в базу только валидным ObjectId */
 const offerData = (offer, index, promotionId) => ({
   promotionId,
@@ -46,6 +53,9 @@ const offerData = (offer, index, promotionId) => ({
   partnerSite: toNullableString(offer.partnerSite),
   value: toNullableString(offer.value),
   offerText: toNullableString(offer.offerText),
+  scheduleStart: toNullableDate(offer.scheduleStart),
+  scheduleEnd: toNullableDate(offer.scheduleEnd),
+  scheduleLocation: toNullableString(offer.scheduleLocation),
   schedule: toNullableString(offer.schedule),
   howToGet: toNullableString(offer.howToGet),
 })

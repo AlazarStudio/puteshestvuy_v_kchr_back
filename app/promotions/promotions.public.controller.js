@@ -133,6 +133,8 @@ export const getPromotionByIdOrSlugPublic = asyncHandler(async (req, res) => {
       select: {
         id: true, title: true, slug: true, startAt: true, endAt: true,
         location: true, image: true, images: true, cardImage: true, category: true,
+        // Название и описание афиши показываются справа от карточки события
+        shortDescription: true,
       },
     })
   }

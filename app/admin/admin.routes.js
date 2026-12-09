@@ -67,6 +67,13 @@ import {
   deleteMedia,
 } from "./media.controller.js"
 
+import {
+  getPartnerTypes,
+  createPartnerType,
+  updatePartnerType,
+  deletePartnerType,
+} from "./partner-types.controller.js"
+
 import { getDashboardStats } from "./stats.controller.js"
 import { getAnalytics } from "./analytics.controller.js"
 import { getBookingRequests, updateBookingRequestStatus, updateBookingRequestVisibility } from "./bookings.controller.js"
@@ -251,6 +258,12 @@ router.get("/promotions/:id", getPromotionById)
 router.post("/promotions", createPromotion)
 router.put("/promotions/:id", updatePromotion)
 router.delete("/promotions/:id", deletePromotion)
+
+// Partner types (справочник типов партнёров)
+router.get("/partner-types", getPartnerTypes)
+router.post("/partner-types", createPartnerType)
+router.patch("/partner-types/:id", updatePartnerType)
+router.delete("/partner-types/:id", deletePartnerType)
 
 // Services (услуги)
 router.route("/services")
