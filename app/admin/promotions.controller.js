@@ -77,7 +77,6 @@ const offerData = (offer, index, promotionId) => ({
   offerText: toNullableString(offer.offerText),
   badge: toNullableString(offer.badge),
   cardColor: toNullableColor(offer.cardColor),
-  badgeColor: toNullableColor(offer.badgeColor),
   scheduleStart: toNullableDate(offer.scheduleStart),
   scheduleEnd: toNullableDate(offer.scheduleEnd),
   scheduleLocation: toNullableString(offer.scheduleLocation),
