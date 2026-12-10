@@ -11,7 +11,44 @@ export const MAX_IMAGE_UPLOAD_BYTES = 40 * 1024 * 1024
 /** Как в alazarstudio: даунскейл очень больших изображений перед WebP */
 export const MAX_IMAGE_DIMENSION = 2560
 export const WEBP_QUALITY = 78
-export const WEBP_EFFORT = 6
+// effort 6 — самый медленный режим кодирования WebP: пачка загрузок занимала
+// CPU на минуты (sharp держал пул libuv, админка и API ждали). effort 4 —
+// дефолт sharp: кодирует заметно быстрее, качество и размер почти те же.
+export const WEBP_EFFORT = 4
+
+/** Сколько конвейеров sharp разрешено запускать одновременно (2 vCPU на проде). */
+const SHARP_CONCURRENCY = 2
+
+/**
+ * Маленький FIFO-семафор без внешних зависимостей: лишние задачи ждут очереди,
+ * слот освобождается в finally — в том числе если задача упала с ошибкой.
+ */
+function createSemaphore(limit) {
+  let active = 0
+  const waiting = []
+
+  const pump = () => {
+    if (active >= limit || waiting.length === 0) return
+    const { task, resolve, reject } = waiting.shift()
+    active += 1
+    Promise.resolve()
+      .then(task)
+      .then(resolve, reject)
+      .finally(() => {
+        active -= 1
+        pump()
+      })
+  }
+
+  return (task) =>
+    new Promise((resolve, reject) => {
+      waiting.push({ task, resolve, reject })
+      pump()
+    })
+}
+
+/** Очередь тяжёлой обработки: одновременно не больше SHARP_CONCURRENCY конвейеров. */
+const runWithSharpSlot = createSemaphore(SHARP_CONCURRENCY)
 
 export const imageDiskStorage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -33,17 +70,20 @@ export const imageDiskStorage = multer.diskStorage({
 })
 
 async function convertImageFileToWebp(inputPath, outputPath) {
-  const meta = await sharp(inputPath).metadata()
-  let pipeline = sharp(inputPath).rotate()
-  const w = meta.width || 0
-  const h = meta.height || 0
-  if (w > MAX_IMAGE_DIMENSION || h > MAX_IMAGE_DIMENSION) {
-    pipeline = pipeline.resize(MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION, {
-      fit: "inside",
-      withoutEnlargement: true,
-    })
-  }
-  return pipeline.webp({ quality: WEBP_QUALITY, effort: WEBP_EFFORT }).toFile(outputPath)
+  // Весь конвейер идёт через семафор: пачка загрузок не занимает CPU целиком.
+  return runWithSharpSlot(async () => {
+    const meta = await sharp(inputPath).metadata()
+    let pipeline = sharp(inputPath).rotate()
+    const w = meta.width || 0
+    const h = meta.height || 0
+    if (w > MAX_IMAGE_DIMENSION || h > MAX_IMAGE_DIMENSION) {
+      pipeline = pipeline.resize(MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION, {
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+    }
+    return pipeline.webp({ quality: WEBP_QUALITY, effort: WEBP_EFFORT }).toFile(outputPath)
+  })
 }
 
 /** Размеры изображения; при ошибке (например, SVG без явных размеров) — null */
