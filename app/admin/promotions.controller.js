@@ -45,16 +45,14 @@ const toNullableColor = (value) => {
 }
 
 const HERO_STYLES = ["split", "wide"]
-const HERO_BUTTON_VARIANTS = ["primary", "link"]
 
-/** Кнопки широкого баннера: максимум три, пустые строки отбрасываются */
+/** Кнопки баннера: только текст и адрес — вид у всех один, максимум три, пустые отбрасываются */
 const normalizeHeroButtons = (buttons) => {
   if (!Array.isArray(buttons)) return []
   return buttons
     .map((button) => ({
       text: toNullableString(button?.text),
       href: toNullableString(button?.href),
-      variant: HERO_BUTTON_VARIANTS.includes(button?.variant) ? button.variant : "primary",
     }))
     .filter((button) => button.text && button.href)
     .slice(0, 3)
