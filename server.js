@@ -7,6 +7,7 @@ import cors from "cors"
 import cookieParser from "cookie-parser"
 
 import fs from "fs"
+import http from "http"
 import https from "https"
 
 import { errorHandler, notFound } from "./app/middleware/error.middleware.js"
@@ -119,6 +120,7 @@ async function main() {
   const PORT = process.env.PORT ? Number(process.env.PORT) : (isProd ? 443 : 4000)
 
   let server
+  let startListening
 
   if (isProd && !behindProxy) {
     // SSL terminates in Node (direct, без прокси)
@@ -134,16 +136,28 @@ async function main() {
       throw err
     }
 
-    server = https.createServer(sslOptions, app).listen(PORT, () => {
-      console.log(`HTTPS Server running in ${process.env.NODE_ENV} on port ${PORT}`)
-    })
+    server = https.createServer(sslOptions, app)
+    startListening = () =>
+      server.listen(PORT, () => {
+        console.log(`HTTPS Server running in ${process.env.NODE_ENV} on port ${PORT}`)
+      })
   } else {
     // dev, либо prod за обратным прокси → HTTP
     const HOST = process.env.HOST || (behindProxy ? "127.0.0.1" : "0.0.0.0")
-    server = app.listen(PORT, HOST, () => {
-      console.log(`HTTP Server running in ${process.env.NODE_ENV} on ${HOST}:${PORT}`)
-    })
+    server = http.createServer(app)
+    startListening = () =>
+      server.listen(PORT, HOST, () => {
+        console.log(`HTTP Server running in ${process.env.NODE_ENV} on ${HOST}:${PORT}`)
+      })
   }
+
+  // Keep-alive: Caddy держит upstream-соединения дольше дефолтных 5 с Node, и запрос может
+  // уйти в уже закрываемый сокет — получаем RST (в логе Caddy пачка "read: connection reset
+  // by peer", 10.12). headersTimeout обязан быть больше keepAliveTimeout.
+  server.keepAliveTimeout = 65000
+  server.headersTimeout = 66000
+
+  startListening()
 
   // Graceful shutdown
   const shutdown = async (signal) => {
