@@ -17,7 +17,7 @@ const PASSTHROUGH_TYPES = { ".svg": "image/svg+xml", ".gif": "image/gif" }
 /** Дисковый кэш вариантов: uploads/_v/{w}/{filename}.webp */
 export const variantsDir = path.join(uploadsDir, "_v")
 
-/** On-demand генерация: скорость важнее пары процентов размера (в загрузке effort 6) */
+/** On-demand генерация: скорость важнее пары процентов размера (в загрузке effort 4) */
 const VARIANT_WEBP_EFFORT = 4
 
 /** Имена файлов уникальны по timestamp, значит содержимое неизменно */
